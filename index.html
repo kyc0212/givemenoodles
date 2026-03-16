@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>給個麵子 - 點餐系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Noto Sans TC', sans-serif; 
+            background-color: #fcfaf2; /* 淺米色背景 */
+            color: #2c3e50;
+        }
+        .font-serif { font-family: 'Noto Serif TC', serif; }
+        
+        /* 配色方案：孔雀藍與茶褐色 */
+        .bg-peacock-blue { background-color: #005f73; } /* 孔雀藍 */
+        .text-peacock-blue { color: #005f73; }
+        .bg-tea-brown { background-color: #9c6644; } /* 茶褐色 */
+        .text-tea-brown { color: #9c6644; }
+        .border-tea-brown { border-color: #9c6644; }
+        
+        .animate-in { animation: fadeIn 0.5s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        
+        .noodle-card {
+            border-left: 8px solid #9c6644;
+            transition: all 0.2s ease;
+        }
+        .noodle-card:active { transform: scale(0.98); }
+    </style>
+</head>
+<body class="hide-scrollbar">
+    <div id="app"></div>
+
+    <script>
+        const SHOP_NAME = "給個麵子";
+        const SHOP_ID = "shop_noodle";
+        
+        // 預設菜單數據
+        const DEFAULT_MENU = [
+            { id: 301, name: '招牌紅燒牛肉麵', price: 160, category: '精選麵食', image: 'https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?w=500', desc: '慢火熬煮 12 小時，牛肉軟嫩入味。', options: ['粗麵', '細麵', '不加蔥', '加辣'] },
+            { id: 302, name: '古早味乾拌麵', price: 55, category: '精選麵食', image: 'https://images.unsplash.com/photo-1612927601601-6638404737ce?w=500', desc: '豬油香氣與獨門醬汁的完美融合。' },
+            { id: 303, name: '手工鮮肉雲吞', price: 80, category: '湯品抄手', image: 'https://images.unsplash.com/photo-1541647376583-d6c5613b948d?w=500', desc: '每日現包，皮薄餡多汁。' },
+            { id: 304, name: '秘製滷味拼盤', price: 120, category: '精緻小菜', image: 'https://images.unsplash.com/photo-1563379926898-05f4575a45d8?w=500', desc: '包含豆干、海帶、滷蛋及牛肚。' },
+            { id: 305, name: '燙青菜 (時蔬)', price: 40, category: '精緻小菜', image: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500', desc: '嚴選當季新鮮鮮蔬。' }
+        ];
+
+        const MENU_DATA = JSON.parse(localStorage.getItem(`${SHOP_ID}_menu`)) || DEFAULT_MENU;
+
+        let state = {
+            step: 'welcome',
+            cart: [],
+            activeItem: null,
+            tableNumber: ''
+        };
+
+        function render() {
+            const app = document.getElementById('app');
+            if (state.step === 'welcome') {
+                app.innerHTML = renderWelcomeView();
+            } else {
+                app.innerHTML = renderMenuView();
+            }
+            lucide.createIcons();
+        }
+
+        // --- 歡迎頁面 ---
+        function renderWelcomeView() {
+            return `
+                <div class="flex flex-col items-center justify-center min-h-screen p-8 animate-in bg-[#fcfaf2]">
+                    <div class="mb-12 text-center">
+                        <div class="w-36 h-36 bg-peacock-blue text-white rounded-2xl flex items-center justify-center mx-auto mb-8 shadow-2xl rotate-3">
+                            <i data-lucide="utensils-cross" size="64"></i>
+                        </div>
+                        <h1 class="text-6xl font-serif font-black text-peacock-blue mb-4 tracking-tighter">${SHOP_NAME}</h1>
+                        <p class="text-tea-brown font-bold tracking-[0.2em] text-lg italic">Give Me Noodles</p>
+                    </div>
+
+                    <div class="w-full max-w-sm bg-white p-10 rounded-3xl shadow-[0_15px_40px_rgba(0,0,0,0.08)] border-b-8 border-tea-brown">
+                        <label class="block text-peacock-blue font-black mb-8 text-center text-3xl">請輸入您的桌號</label>
+                        <input type="text" id="tableInput" placeholder="00" 
+                            class="w-full bg-zinc-50 border-2 border-zinc-200 text-peacock-blue rounded-2xl py-6 text-center text-6xl font-serif font-black focus:border-peacock-blue focus:outline-none transition-all mb-8 shadow-inner">
+                        <button onclick="startOrdering()" 
+                            class="w-full bg-peacock-blue text-white py-6 rounded-2xl font-black text-2xl active:scale-95 transition-all shadow-lg hover:brightness-110">
+                            開始點麵
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 菜單頁面 ---
+        function renderMenuView() {
+            const total = state.cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            return `
+                <div class="max-w-md mx-auto min-h-screen pb-40">
+                    <!-- Header -->
+                    <header class="p-8 bg-peacock-blue text-white sticky top-0 z-30 shadow-xl border-b-4 border-tea-brown flex justify-between items-center">
+                        <div>
+                            <h1 class="text-4xl font-serif font-black">${SHOP_NAME}</h1>
+                            <div class="flex items-center mt-2 opacity-90">
+                                <i data-lucide="map-pin" size="18" class="mr-2"></i>
+                                <span class="font-bold text-2xl font-serif">桌號：${state.tableNumber}</span>
+                            </div>
+                        </div>
+                        <button onclick="state.step='welcome'; render()" class="w-14 h-14 bg-white/10 rounded-xl flex items-center justify-center">
+                            <i data-lucide="home" size="28"></i>
+                        </button>
+                    </header>
+
+                    <!-- Menu List -->
+                    <div class="p-6 space-y-12">
+                        ${[...new Set(MENU_DATA.map(i => i.category))].map(cat => `
+                            <section>
+                                <div class="flex items-center mb-8">
+                                    <div class="w-2 h-8 bg-tea-brown mr-3"></div>
+                                    <h2 class="text-3xl font-black text-peacock-blue">${cat}</h2>
+                                </div>
+                                <div class="grid grid-cols-1 gap-8">
+                                    ${MENU_DATA.filter(i => i.category === cat).map(item => `
+                                        <div onclick="openItem(${item.id})" class="noodle-card bg-white p-5 rounded-2xl shadow-md flex items-center space-x-5">
+                                            <div class="w-28 h-28 flex-shrink-0">
+                                                <img src="${item.image}" class="w-full h-full object-cover rounded-xl shadow-sm">
+                                            </div>
+                                            <div class="flex-1">
+                                                <h3 class="font-black text-2xl text-zinc-800 mb-1">${item.name}</h3>
+                                                <p class="text-sm text-zinc-400 font-medium line-clamp-1 mb-3">${item.desc || ''}</p>
+                                                <div class="flex justify-between items-center">
+                                                    <span class="text-2xl font-black text-tea-brown">$${item.price}</span>
+                                                    <div class="bg-zinc-100 text-peacock-blue p-2 rounded-lg">
+                                                        <i data-lucide="plus" size="20"></i>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </section>
+                        `).join('')}
+                    </div>
+
+                    <!-- Bottom Checkout -->
+                    ${state.cart.length > 0 ? `
+                        <div class="fixed bottom-0 left-0 right-0 p-8 z-40 bg-gradient-to-t from-[#fcfaf2] to-transparent">
+                            <button onclick="handleCheckout()" class="w-full max-w-md mx-auto bg-tea-brown text-white h-24 rounded-3xl shadow-2xl flex items-center justify-between px-10 font-black text-2xl border-b-4 border-black/20">
+                                <div class="flex items-center">
+                                    <i data-lucide="shopping-basket" size="32" class="mr-4"></i>
+                                    <span>確認下單</span>
+                                </div>
+                                <span class="bg-white/20 px-6 py-2 rounded-xl text-3xl font-serif">$${total}</span>
+                            </button>
+                        </div>
+                    ` : ''}
+
+                    ${state.activeItem ? renderDetailModal() : ''}
+                </div>
+            `;
+        }
+
+        function renderDetailModal() {
+            const item = state.activeItem;
+            return `
+                <div class="fixed inset-0 z-50 flex items-center justify-center bg-peacock-blue/60 backdrop-blur-sm p-6">
+                    <div class="bg-white w-full max-w-md rounded-[2.5rem] p-10 animate-in shadow-2xl max-h-[90vh] overflow-y-auto border-t-[12px] border-tea-brown">
+                        <div class="flex justify-between items-start mb-8">
+                            <h2 class="text-4xl font-black text-peacock-blue leading-tight">${item.name}</h2>
+                            <button onclick="state.activeItem = null; render()" class="p-3 bg-zinc-100 rounded-full text-zinc-400 hover:text-tea-brown transition-colors">
+                                <i data-lucide="x" size="28"></i>
+                            </button>
+                        </div>
+                        
+                        <img src="${item.image}" class="w-full h-60 object-cover rounded-3xl mb-10 shadow-lg">
+                        
+                        ${item.options ? `
+                            <div class="mb-10">
+                                <label class="block font-black text-tea-brown text-lg mb-6 border-b-2 border-zinc-100 pb-2">選擇口味 Options</label>
+                                <div class="grid grid-cols-2 gap-4">
+                                    ${item.options.map(opt => `
+                                        <button class="bg-zinc-50 border-2 border-zinc-100 text-zinc-600 py-4 rounded-2xl font-bold text-lg hover:border-peacock-blue hover:text-peacock-blue transition-all active:bg-peacock-blue active:text-white">${opt}</button>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        ` : ''}
+
+                        <div class="bg-zinc-50 p-6 rounded-2xl mb-10 border border-zinc-200">
+                            <label class="block font-black text-zinc-400 text-sm uppercase mb-3 tracking-widest">備註需求</label>
+                            <textarea id="noteText" placeholder="例如：麵硬一點、辣油多一點..." class="w-full bg-transparent border-0 text-zinc-700 outline-none text-xl min-h-[100px] font-medium"></textarea>
+                        </div>
+
+                        <div class="flex flex-col space-y-6">
+                            <div class="flex items-center justify-between bg-zinc-100 rounded-2xl px-8 py-5">
+                                <span class="font-black text-zinc-500 text-xl">份數</span>
+                                <div class="flex items-center space-x-8">
+                                    <button onclick="changeQty(-1)" class="w-12 h-12 bg-white rounded-full text-peacock-blue text-3xl font-black shadow-md">-</button>
+                                    <span class="text-4xl font-serif font-black text-peacock-blue" id="modalQty">${item.qty}</span>
+                                    <button onclick="changeQty(1)" class="w-12 h-12 bg-white rounded-full text-peacock-blue text-3xl font-black shadow-md">+</button>
+                                </div>
+                            </div>
+                            <button onclick="addToCart()" class="w-full bg-peacock-blue text-white py-6 rounded-2xl font-black text-2xl shadow-xl hover:brightness-110 active:scale-95 transition-all">
+                                加入購物車
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 核心邏輯 ---
+        function startOrdering() {
+            const val = document.getElementById('tableInput').value.trim();
+            if (!val) return;
+            state.tableNumber = val;
+            state.step = 'menu';
+            render();
+        }
+
+        function openItem(id) {
+            const item = MENU_DATA.find(i => i.id === id);
+            state.activeItem = { ...item, qty: 1 };
+            render();
+        }
+
+        function changeQty(delta) {
+            state.activeItem.qty = Math.max(1, state.activeItem.qty + delta);
+            document.getElementById('modalQty').innerText = state.activeItem.qty;
+        }
+
+        function addToCart() {
+            const note = document.getElementById('noteText').value;
+            state.cart.push({ ...state.activeItem, note });
+            state.activeItem = null;
+            render();
+        }
+
+        function handleCheckout() {
+            const total = state.cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            const newOrder = {
+                id: Date.now(),
+                shop: SHOP_NAME,
+                shopId: SHOP_ID,
+                table: state.tableNumber,
+                items: state.cart,
+                total: total,
+                time: new Date().toLocaleTimeString()
+            };
+            
+            const orders = JSON.parse(localStorage.getItem('all_shop_orders') || '[]');
+            orders.unshift(newOrder);
+            localStorage.setItem('all_shop_orders', JSON.stringify(orders));
+
+            document.body.innerHTML = `
+                <div class="flex flex-col items-center justify-center min-h-screen p-10 text-center bg-[#fcfaf2] animate-in">
+                    <div class="w-36 h-36 bg-tea-brown text-white rounded-full flex items-center justify-center mb-12 shadow-2xl border-8 border-white">
+                        <i data-lucide="chef-hat" size="70"></i>
+                    </div>
+                    <h1 class="text-5xl font-serif font-black text-peacock-blue mb-10">師傅準備下麵！</h1>
+                    <div class="bg-white border-t-[16px] border-peacock-blue p-12 rounded-3xl w-full max-w-sm shadow-2xl relative">
+                        <div class="absolute -top-6 left-1/2 -translate-x-1/2 bg-tea-brown text-white px-8 py-2 rounded-full font-black">TABLE</div>
+                        <p class="text-peacock-blue font-serif font-black text-8xl mb-6">${state.tableNumber}</p>
+                        <p class="text-zinc-400 font-bold mb-10 text-xl tracking-widest italic">廚房已接單，請稍候</p>
+                        <div class="text-left text-zinc-600 text-xl space-y-4 mb-10 border-t border-zinc-100 pt-8 font-bold">
+                            ${state.cart.map(i => `<div class="flex justify-between"><span>• ${i.name}</span> <span>x${i.qty}</span></div>`).join('')}
+                        </div>
+                        <div class="border-t-4 border-dashed border-zinc-100 pt-8 flex justify-between items-center">
+                            <span class="text-zinc-400 text-lg font-black">結帳總計</span>
+                            <span class="text-4xl font-serif font-black text-tea-brown">$${total}</span>
+                        </div>
+                    </div>
+                    <button onclick="location.reload()" class="mt-16 text-peacock-blue font-black text-2xl border-b-4 border-tea-brown pb-1 hover:text-tea-brown transition-colors">回到首頁</button>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        window.onload = render;
+    </script>
+</body>
+</html>
